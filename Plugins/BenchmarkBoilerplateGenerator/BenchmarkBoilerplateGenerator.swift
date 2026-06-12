@@ -31,6 +31,12 @@ struct Benchmark: AsyncParsableCommand {
               }
             }
             """
+
+        let boilerplateBytes = Array(boilerplate.utf8)
+        if readFileContents(at: outputPath) == boilerplateBytes {
+            return
+        }
+
         do {
             let fd = try FileDescriptor.open(
                 outputPath,
@@ -51,6 +57,36 @@ struct Benchmark: AsyncParsableCommand {
             } catch {
                 print("Failed to close fd for \(outputPath) after write.")
             }
+        }
+    }
+
+    private func readFileContents(at path: FilePath) -> [UInt8]? {
+        guard let fd = try? FileDescriptor.open(
+            path,
+            .readOnly,
+            options: [],
+            permissions: .ownerRead
+        ) else {
+            return nil
+        }
+        do {
+            var readBytes = [UInt8]()
+            let bufferSize = 16 * 1_024
+            try fd.closeAfter {
+                while true {
+                    let nextBytes = try [UInt8](unsafeUninitializedCapacity: bufferSize) { buf, count in
+                        count = try fd.read(into: UnsafeMutableRawBufferPointer(buf))
+                    }
+                    if nextBytes.isEmpty {
+                        break
+                    }
+                    readBytes.append(contentsOf: nextBytes)
+                }
+            }
+            return readBytes
+        } catch {
+            print("Failed to read file at \(path)")
+            return nil
         }
     }
 }
